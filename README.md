@@ -135,6 +135,23 @@ wpush = Nwpush.WpushNotify(TOKEN)
 wpush.send_msg("title", "content")
 ```
 
+### WxPusher 个人推送
+
+适合给自己发送备份失败、恢复等通知。请使用包含 `Nwxpusher` 的版本。在 WxPusher 客户端的「我的 → SPT」复制个人推送令牌，由本机任务环境提供 `WXPUSHER_SPT`。不要复制发送链接、使用应用令牌，或把令牌写进代码和日志。
+
+以下示例会向该令牌对应的账号发送一条纯文本消息。
+
+```python
+import os
+from ANotify import Nwxpusher
+
+client = Nwxpusher.WxPusherNotify(os.environ["WXPUSHER_SPT"])
+result = client.send_msg("备份演练", "本次检查已完成。")
+print(result.accepted)
+```
+
+`accepted=True` 表示请求和单个收件人均已受理，请在客户端核对实际收件。超时后先检查是否已收到消息，避免重复发送。标题可传空字符串，正文不能为空。结果只保留可用的数字消息编号，不返回原始收件人数据（`raw=None`）。
+
 ### IYUU
 [官网](https://iyuu.cn/)
 ```python
