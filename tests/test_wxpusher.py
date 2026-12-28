@@ -39,15 +39,22 @@ class WxPusherTests(unittest.TestCase):
         self.assertIsNone(result.provider_id)
         self.assertEqual(self.post.call_args[1]["json"]["content"], "  status\n")
 
-    def test_no_recipient_data_in_result(self):
-        for value, expected in [("123", "123"), (self.spt, None), ({}, None), (True, None)]:
-            self.respond(
-                {"code": 1000, "data": [{"code": 1000, "spt": self.spt, "messageId": value}]}
-            )
-            result = self.client.send_msg("test", "body")
-            self.assertEqual(result.provider_id, expected)
-            self.assertIsNone(result.raw)
-            self.assertNotIn(self.spt, repr(result))
+    def test_only_numeric_provider_id_in_result(self):
+        for fields, expected in [
+            ({"messageContentId": 123}, "123"),
+            ({"messageContentId": "123", "messageId": 42}, "123"),
+            ({"messageContentId": self.spt, "messageId": "42"}, "42"),
+            ({"messageContentId": True, "messageId": self.spt}, None),
+            ({"messageContentId": "１２３", "messageId": {}}, None),
+            ({"messageId": True}, None),
+        ]:
+            with self.subTest(fields=fields):
+                item = {"code": 1000, "spt": self.spt, **fields}
+                self.respond({"code": 1000, "data": [item]})
+                result = self.client.send_msg("test", "body")
+                self.assertEqual(result.provider_id, expected)
+                self.assertIsNone(result.raw)
+                self.assertNotIn(self.spt, repr(result))
 
     def test_bad_token(self):
         for spt in (None, 42, "", "SPT_", "other", "SPT_a,SPT_b", "SPT_a b"):
@@ -63,13 +70,16 @@ class WxPusherTests(unittest.TestCase):
 
     def test_http_failures_and_redirect(self):
         for code in (204, 307, 401, 403, 429, 503):
-            self.respond({"error": self.spt}, code)
-            error = AuthenticationError if code in (401, 403) else TransportError
-            with self.subTest(status=code), self.assertRaises(error) as caught:
-                self.client.send_msg("test", "body")
-            self.assertEqual(caught.exception.status_code, code)
-            self.assertEqual(caught.exception.channel, "wxpusher")
-            self.assertNotIn(self.spt, str(caught.exception))
+            with self.subTest(status=code):
+                self.post.reset_mock()
+                self.respond({"error": self.spt}, code)
+                error = AuthenticationError if code in (401, 403) else TransportError
+                with self.assertRaises(error) as caught:
+                    self.client.send_msg("test", "body")
+                self.post.assert_called_once()
+                self.assertEqual(caught.exception.status_code, code)
+                self.assertEqual(caught.exception.channel, "wxpusher")
+                self.assertNotIn(self.spt, str(caught.exception))
 
     def test_network_failure_not_retried(self):
         self.post.side_effect = requests.Timeout(self.spt)

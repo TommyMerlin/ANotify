@@ -65,12 +65,15 @@ class WxPusherNotify:
         _check_result(items[0], "recipient")
 
         # Never return the recipient details or a response that might echo the token.
-        message_id = items[0].get("messageId")
-        if type(message_id) not in (int, str) or not re.fullmatch(r"[0-9]+", str(message_id)):
-            message_id = None
+        provider_id = None
+        for field in ("messageContentId", "messageId"):
+            value = items[0].get(field)
+            if type(value) in (int, str) and re.fullmatch(r"[0-9]+", str(value)):
+                provider_id = str(value)
+                break
         return DeliveryResult(
             channel=_CHANNEL,
             accepted=True,
             status_code=status,
-            provider_id=str(message_id) if message_id is not None else None,
+            provider_id=provider_id,
         )
